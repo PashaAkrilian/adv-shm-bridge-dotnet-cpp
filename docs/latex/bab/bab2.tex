@@ -1,0 +1,74 @@
+% ===================== BAB II =====================
+% Jangan menaruh tanda persen di tengah kalimat: sisa baris ikut hilang dari PDF.
+\chapter{LANDASAN TEORI DAN ARSITEKTUR SISTEM}
+
+\section{POSIX \textit{Shared Memory} dan Tata Letak \textit{Ring Buffer}}
+
+POSIX \textit{shared memory} menyediakan segmen memori virtual yang dipetakan bersama ke ruang alamat beberapa proses melalui \code{shm\_open}, \code{ftruncate}, dan \code{mmap} (\code{MAP\_SHARED}) pada \code{/dev/shm} \parencite{IEEEPOSIX2018}. Pertukaran data antara proses C++17 dan .NET 10 berlangsung langsung pada memori fisik bersama tanpa antrean soket kernel.
+
+Segmen memori memuat satu \code{ShmRingHeader} (40~byte) diikuti $C$ buah slot melingkar berisi \code{ShmSlotHeader} (32~byte) dan muatan maksimum $P_{\max}$~byte:
+\begin{equation}
+S_{\text{total}} = \text{sizeof}(\text{\small\texttt{ShmRingHeader}}) + C \times \bigl(\text{sizeof}(\text{\small\texttt{ShmSlotHeader}}) + P_{\max}\bigr)
+\label{eq:shm-size}
+\end{equation}
+Dengan konfigurasi bawaan $C = 64$ dan $P_{\max} = 256$~byte, langkah antar-slot bernilai 288~byte sehingga secara analitis $S_{\text{total}} = 40 + 64 \times 288 = 18.472$~byte ($\approx 18{,}04$~KiB). Arsitektur lintas proses disajikan pada Gambar~\ref{fig:arsitektur}, sedangkan kontrak biner dengan \code{\#pragma pack(push, 1)} dan \code{[StructLayout(LayoutKind.Sequential, Pack = 1)]} dirinci pada Tabel~\ref{tab:abi}.
+
+\begin{figure}[H]
+\centering
+\begin{tikzpicture}[
+  font=\scriptsize,
+  >={Stealth[length=2mm]},
+  proc/.style={draw, rounded corners=2pt, align=center, inner sep=3.5pt, minimum height=1.4cm, text width=2.85cm},
+  shm/.style={draw, rounded corners=2pt, align=center, inner sep=3.5pt, fill=black!5, text width=4.4cm, minimum height=1.5cm},
+  arr/.style={->, thick}
+]
+\node[proc] (cpp) at (0,0) {\textbf{Produsen C++17}\\ \tcode{shm\_daemon} /\\ \tcode{libshm\_bridge.so}\\ {\tiny\texttt{shm\_bridge\_write}}};
+\node[shm] (mem) at (5.15,0) {\textbf{POSIX \textit{Shared Memory}}\\ {\tiny\texttt{/dev/shm/adv\_shm\_bridge}}\\[2pt]
+\fbox{\tiny Header 40B}\ \fbox{\tiny Slot 0 (288B)}\ \dots\ \fbox{\tiny Slot 63}\\
+{\tiny Total bawaan: 18.472~byte}};
+\node[proc] (net) at (10.3,0) {\textbf{Konsumen .NET 10}\\ \tcode{ShmRingReader}\\ {\tiny P/Invoke + SafeHandle}\\ {\tiny\texttt{TryReadLatest}}};
+\draw[arr] (cpp.east) -- node[above, font=\tiny]{\texttt{release}} (mem.west);
+\draw[arr] (mem.east) -- node[above, font=\tiny]{\texttt{acquire}} (net.west);
+\end{tikzpicture}
+\caption{Arsitektur jembatan IPC \code{adv-shm-bridge-dotnet-cpp} berbasis POSIX \textit{shared memory}}
+\label{fig:arsitektur}
+\end{figure}
+
+\begin{table}[t]
+\centering
+\caption{Kontrak biner \textit{header} segmen (\code{ShmRingHeader}) dan \textit{header} slot (\code{ShmSlotHeader})}
+\label{tab:abi}
+\footnotesize
+\setlength{\tabcolsep}{3pt}
+\renewcommand{\arraystretch}{0.92}
+\begin{tabularx}{\textwidth}{@{}>{\raggedright\arraybackslash}p{2.25cm}>{\raggedright\arraybackslash}p{3.25cm}>{\raggedright\arraybackslash}p{1.35cm}>{\raggedright\arraybackslash}p{1.0cm}>{\raggedright\arraybackslash}X@{}}
+\toprule
+\textbf{Struktur} & \textbf{Medan} & \textbf{Tipe} & \textbf{Offset} & \textbf{Fungsi dalam protokol} \\
+\midrule
+\tcode{ShmRingHeader} & \tcode{magic} & \tcode{uint32\_t} & 0--3 & Penanda protokol (\tcode{0x53484D31u} / \tcode{"SHM1"}) \\
+(40~byte) & \tcode{version} & \tcode{uint32\_t} & 4--7 & Versi skema biner (\tcode{1u}) \\
+ & \tcode{capacity} & \tcode{uint32\_t} & 8--11 & Jumlah slot \textit{ring buffer} (bawaan 64) \\
+ & \tcode{payload\_max\_bytes} & \tcode{uint32\_t} & 12--15 & Batas ukuran muatan per slot (256~B) \\
+ & \tcode{write\_index} & \tcode{uint64\_t} & 16--23 & Indeks penulisan atomik monoton naik \\
+ & \tcode{writer\_pid} & \tcode{uint64\_t} & 24--31 & PID pembuat segmen untuk deteksi \textit{crash} \\
+ & \tcode{writer\_heartbeat\_ns} & \tcode{uint64\_t} & 32--39 & Detak jantung (\tcode{CLOCK\_MONOTONIC}) \\
+\midrule
+\tcode{ShmSlotHeader} & \tcode{seq} & \tcode{uint64\_t} & 0--7 & Penghitung \textit{seqlock} (ganjil/genap) \\
+(32~byte) & \tcode{timestamp\_ns} & \tcode{uint64\_t} & 8--15 & Stempel waktu muatan produsen (ns) \\
+ & \tcode{payload\_len} & \tcode{uint32\_t} & 16--19 & Panjang aktual muatan ($\le P_{\max}$) \\
+ & \tcode{crc32} & \tcode{uint32\_t} & 20--23 & \textit{Checksum} IEEE CRC-32 muatan \\
+ & \tcode{flags} & \tcode{uint32\_t} & 24--27 & Status slot (\tcode{1u}: valid; \tcode{2u}: \textit{overrun}) \\
+ & \tcode{reserved} & \tcode{uint32\_t} & 28--31 & Cadangan penyelarasan 8~byte penuh \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\section{Sinkronisasi \textit{Odd/Even Seqlock} dan Model Memori ARMv8}
+
+Pembacaan dan penulisan serentak tanpa kunci (\textit{lock-free}) berakar pada penghitung versi \textcite{Lamport1977}. Pada protokol \textit{odd/even seqlock} di tiap slot, penulis menaikkan \code{seq} menjadi ganjil sebelum menyalin muatan, lalu menaikkannya kembali menjadi genap setelah data dan \textit{checksum} selesai ditulis. Pembaca memeriksa \code{seq} sebelum ($s_1$) dan sesudah ($s_2$) penyalinan; bila $s_1$ ganjil, nol, atau $s_1 \neq s_2$, pembaca mendeteksi \textit{torn read} dan mengulang tanpa menahan penulis.
+
+Pada standar C++17 \parencite{ISO14882_2017} dan model memori \textcite{BoehmAdve2008}, konsistensi lintas inti menuntut relasi \textit{happens-before} berbasis \textit{release--acquire}. Hal ini vital pada Jetson Nano B01 berprosesor Quad-core ARM Cortex-A57 \parencite{NVIDIAJetsonNano2020} karena ARMv8 bermodel memori lemah (\textit{weakly-ordered}) yang memungkinkan penataan ulang muat-simpan antar-inti \parencite{Pulte2018}. Semantik \code{memory\_order\_release} saat komit penulis dipasangkan dengan \code{memory\_order\_acquire} serta \code{atomic\_thread\_fence} di sisi pembaca agar konsumen tidak pernah mengamati data setengah tertulis saat \code{seq} genap.
+
+\section{Integritas Data CRC-32 dan Pemulihan Kegagalan}
+
+Setiap muatan diverifikasi dengan CRC-32 IEEE 802.3 berpolinom refleksi \code{0xEDB88320u}. \textcite{Koopman2002} menegaskan CRC-32 IEEE berjarak Hamming kuat untuk paket pendek sehingga efektif menangkap korupsi bit maupun semburan kesalahan, sementara komputasi langsung tanpa tabel tetap ringan untuk muatan $\le 256$~byte. Karena bebas \textit{mutex} POSIX, penghentian paksa produsen oleh \code{SIGKILL} tidak pernah menimbulkan \textit{deadlock}; pembaca cukup memantau \code{writer\_pid} serta kemacetan \code{writer\_heartbeat\_ns} (\code{CLOCK\_MONOTONIC}) untuk \textit{reattach} atau reset segmen secara aman.

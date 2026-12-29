@@ -1,0 +1,72 @@
+% ===================== BAB III =====================
+% Jangan menaruh tanda persen di tengah kalimat: sisa baris ikut hilang dari PDF.
+\chapter{METODE IMPLEMENTASI DAN PENGUJIAN}
+
+\section{Implementasi Pustaka \textit{Native} C++17 dan Daemon Produsen}
+
+Inti jembatan dibangun sebagai pustaka bersama \code{libshm\_bridge.so} dalam C++17 menggunakan CMake dengan bendera \code{-O2 -Wall -Wextra} serta ditautkan ke \code{libpthread} dan \code{librt} (\code{cpp/CMakeLists.txt}). Kesesuaian \textit{Application Binary Interface} (ABI) diverifikasi saat kompilasi melalui \code{static\_assert} ukuran \code{ShmSlotHeader} (32~byte) dan \code{ShmRingHeader} (40~byte) pada \code{cpp/src/shm\_ring\_buffer.cpp}.
+
+Fungsi antarmuka pada berkas \code{shm\_ring\_buffer.hpp} diekspor melalui blok \code{extern "C"}, mencakup siklus hidup segmen (\code{create}, \code{open}, \code{close}, \code{unlink}), transfer data (\code{shm\_bridge\_write}, \code{shm\_bridge\_read\_latest}), serta utilitas (\code{shm\_bridge\_writer\_pid}, \code{shm\_bridge\_crc32}). Saat membuka segmen, \code{shm\_bridge\_open} memvalidasi 40~byte pertama via \code{pread} untuk memastikan kecocokan \code{magic} \code{0x53484D31u} sebelum memetakan ukuran penuh. Daemon produsen \code{shm\_daemon} (\code{daemon\_main.cpp}) memublikasikan muatan \code{TICK-<counter>} beserta stempel waktu \code{steady\_clock} berinterval bawaan 1.000~$\mu$s (opsi \code{--interval-us} dan \code{--name}) serta membersihkan segmen pada \code{SIGINT}/\code{SIGTERM}.
+
+\section{Lapisan Interoperabilitas .NET 10}
+
+Sisi terkelola pada \code{ShmBridge.Interop} menargetkan \code{net10.0} dengan \code{AllowUnsafeBlocks} aktif dan memanggil fungsi \textit{native} melalui \textit{Platform Invoke} (\code{P/Invoke}) berkonvensi \code{CallingConvention.Cdecl} \parencite{MicrosoftPInvoke2024}. Penunjuk \code{ShmBridgeHandle*} dibungkus dalam \code{ShmSafeHandle} (turunan \code{SafeHandleZeroOrMinusOneIsInvalid}) sehingga \code{shm\_bridge\_close} selalu dipanggil di \code{ReleaseHandle} untuk mencegah kebocoran deskriptor berkas dan pemetaan memori.
+
+Antarmuka publik \code{ShmRingReader} (\code{IDisposable}) mengalokasikan satu penyangga internal \code{\_buffer} 256~byte sekali saat inisialisasi. Pada \code{TryReadLatest} dan \code{Write}, penyangga disematkan dengan \code{fixed (byte* p = ...)} dan hasil baca dikembalikan sebagai \code{ReadOnlySpan<byte>} tanpa alokasi \textit{heap} baru, sehingga meniadakan tekanan GC pada jalur kritis.
+
+\section{Protokol Verifikasi Berlapis (xUnit, STIL, dan HTIL)}
+
+Alur protokol tulis-baca \textit{seqlock} diperlihatkan pada Gambar~\ref{fig:seqlock}. Fungsi \code{shm\_bridge\_read\_latest} membaca slot $w - 1$ hingga 8 kali percobaan (\textit{bounded retry}); bila \textit{retry} habis atau CRC-32 tidak cocok, fungsi mengembalikan \code{-1} agar data cacat ditolak.
+
+\begin{figure}[H]
+\centering
+\begin{tikzpicture}[
+  font=\scriptsize,
+  >={Stealth[length=1.8mm]},
+  st/.style={draw, rounded corners=2pt, align=center, inner sep=3pt, minimum height=0.98cm, text width=3.55cm},
+  rd/.style={draw, rounded corners=2pt, align=center, inner sep=3pt, minimum height=0.98cm, text width=2.85cm, fill=black!4},
+  arr/.style={->, thick}
+]
+\node[font=\scriptsize\bfseries, anchor=west] at (-1.85,1.08) {Jalur Penulis (\tcode{shm\_bridge\_write})};
+\node[st] (w1) at (0,0) {Set \tcode{seq} $\leftarrow$ ganjil\\(\tcode{memory\_order\_release})};
+\node[st] (w2) at (4.35,0) {Salin \tcode{payload}, hitung CRC-32,\\isi \tcode{timestamp\_ns} \& \tcode{flags}};
+\node[st] (w3) at (8.7,0) {Set \tcode{seq} $\leftarrow$ genap, naikkan\\\tcode{write\_index} \& \tcode{heartbeat}};
+
+\node[font=\scriptsize\bfseries, anchor=west] at (0.35,-1.55) {Jalur Pembaca (\tcode{shm\_bridge\_read\_latest})};
+\node[rd] (r1) at (-0.35,-2.55) {Baca \tcode{w = write\_index}\\(\tcode{acquire}); $w=0 \Rightarrow \text{\scriptsize\texttt{0}}$};
+\node[rd] (r2) at (3.05,-2.55) {Baca $s_1 = \text{\scriptsize\texttt{seq}}$ (\tcode{acquire});\\ganjil/0 $\Rightarrow$ ulang ($\le 8\times$)};
+\node[rd] (r3) at (6.45,-2.55) {Salin \tcode{payload}, \tcode{fence},\\baca $s_2 = \text{\scriptsize\texttt{seq}}$ (\tcode{acquire})};
+\node[rd] (r4) at (9.85,-2.55) {Cek $s_1 == s_2$ \& CRC-32\\Ok: \tcode{1} \textbar\ Gagal: ulang/\tcode{-1}};
+
+\draw[arr] (w1) -- (w2);
+\draw[arr] (w2) -- (w3);
+\draw[arr, dashed] (w3.south) -- ++(0,-0.45) -| (r1.north);
+\draw[arr] (r1) -- (r2);
+\draw[arr] (r2) -- (r3);
+\draw[arr] (r3) -- (r4);
+\draw[arr] (r4.south) -- ++(0,-0.32) -| node[below, pos=0.25, font=\tiny]{$s_1 \neq s_2$ (ulang baca)} (r2.south);
+\end{tikzpicture}
+\caption{Alur protokol \textit{odd/even seqlock} dan validasi CRC-32 untuk menolak \textit{torn read}}
+\label{fig:seqlock}
+\end{figure}
+
+Verifikasi disusun dalam tiga lapis (Tabel~\ref{tab:verifikasi}): uji unit \textit{xUnit} pada \code{ShmBridge.Tests}, injeksi kesalahan \textit{Software-in-the-Loop} (STIL) pada \code{/dev/shm} melalui Python \code{ctypes}, dan pengujian HTIL di Jetson Nano 4GB B01 untuk latensi serta pemulihan \code{SIGKILL}.
+
+\begin{table}[H]
+\centering
+\caption{Matriks lapisan verifikasi fungsional, integritas STIL, dan pengujian HTIL}
+\label{tab:verifikasi}
+\footnotesize
+\setlength{\tabcolsep}{3.5pt}
+\renewcommand{\arraystretch}{0.94}
+\begin{tabularx}{\textwidth}{@{}>{\raggedright\arraybackslash}p{2.05cm}>{\raggedright\arraybackslash}p{3.65cm}>{\raggedright\arraybackslash}p{3.55cm}>{\raggedright\arraybackslash}X@{}}
+\toprule
+\textbf{Lapisan} & \textbf{Artefak / Kasus Uji} & \textbf{Mekanisme Pengujian} & \textbf{Kriteria Keberhasilan} \\
+\midrule
+Unit (.NET xUnit 2.9.3) & \tcode{ProtocolStructSizes\_\allowbreak{}MatchCppContracts} & Memeriksa \tcode{Marshal.SizeOf} terhadap kontrak C++ & \tcode{ShmSlotHeader} = 32~B, \tcode{ShmRingHeader} = 40~B \\
+Unit (.NET xUnit 2.9.3) & \tcode{WriteAndReadLatest\_\allowbreak{}ValidatesPayload} & Tulis--baca \tcode{"FRAME-001"} dan stempel \tcode{123456UL} & Kode \tcode{1}, \tcode{seq} genap, muatan dan stempel identik \\
+STIL (\textit{Fuzzing}) & \tcode{stil/fuzz\_\allowbreak{}torn\_read.py} (Python \tcode{ctypes}+\tcode{mmap}) & Injeksi balik bit (\tcode{\textasciicircum= 0xFF}) di \tcode{/dev/shm} tiap 50 iterasi & Penolakan CRC (\tcode{rc == -1}); nol data korup lolos \\
+HTIL (Jetson Nano B01) & \tcode{bench\_summary.txt}, \tcode{sigkill\_summary.txt} & Kompilasi ARM64 GCC 9.4.0, 2.000 sampel \& uji \tcode{SIGKILL} & $P_{50}, P_{95}, P_{99}$ terukur dan \tcode{SIGKILL\_RECOVERY\_OK} \\
+\bottomrule
+\end{tabularx}
+\end{table}

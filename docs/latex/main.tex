@@ -1,0 +1,193 @@
+% =====================================================================
+% Laporan Proyek -- adv-shm-bridge-dotnet-cpp (v0.1.0-htil)
+% Template mengikuti tata letak UNNES (Dimas Pasha Akrilian, 2404220026)
+% tanpa halaman Persetujuan Pembimbing, target tepat 10 halaman PDF.
+% Kompilasi: latexmk -pdf -interaction=nonstopmode main.tex
+% =====================================================================
+\documentclass[12pt,a4paper]{report}
+
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage[indonesian]{babel}
+\usepackage{microtype}
+\setlength{\emergencystretch}{3em}
+% tata letak mengikuti template referensi: nomor halaman kanan atas, pembuka bab di bawah tengah
+\usepackage[left=4cm,top=4cm,right=2.7cm,bottom=3cm,headheight=15pt,headsep=1.9cm,footskip=1.3cm]{geometry}
+\usepackage{times}
+\usepackage{setspace}
+\usepackage{enumitem}
+\setlist[enumerate,1]{leftmargin=*,labelindent=0pt,nosep}
+\setlist[itemize,1]{leftmargin=*,labelindent=0pt,nosep}
+\usepackage{fancyhdr}
+\usepackage{indentfirst}
+\usepackage{graphicx}
+\usepackage{titlesec}
+\usepackage{booktabs}
+\usepackage{array}
+\usepackage{tabularx}
+\usepackage{float}
+\usepackage{amsmath}
+\usepackage{tikz}
+\usetikzlibrary{arrows.meta,positioning,fit,decorations.pathreplacing}
+\usepackage{caption}
+\captionsetup{labelfont=bf,textfont=normalfont,labelsep=period}
+\usepackage{tocloft}
+\renewcommand{\cftfigpresnum}{Gambar\space}
+\renewcommand{\cfttabpresnum}{Tabel\space}
+\settowidth{\cftfignumwidth}{\cftfigpresnum99.99}
+\settowidth{\cfttabnumwidth}{\cfttabpresnum99.99}
+\usepackage[hidelinks,colorlinks=true,linkcolor=blue,citecolor=blue,urlcolor=blue,linktoc=page]{hyperref}
+\usepackage{csquotes}
+\DeclareQuoteAlias{english}{indonesian}
+\usepackage[
+  backend=biber,
+  style=apa,
+  sorting=nyt,
+  uniquelist=false
+]{biblatex}
+\addbibresource{referensi.bib}
+\makeatletter\g@addto@macro{\UrlBreaks}{\do\/\do\-\do\.}\makeatother
+\biburlbigskip=0mu\relax
+\setcounter{biburlnumpenalty}{100}
+\setcounter{biburlucpenalty}{100}
+\setcounter{biburllcpenalty}{100}
+\DeclareLanguageMapping{indonesian}{american-apa}
+\DefineBibliographyStrings{american}{%
+  and = {dan},
+  andothers = {dkk\adddot}%
+}
+\DefineBibliographyStrings{indonesian}{%
+  and = {dan},
+  andothers = {dkk\adddot}%
+}
+
+\AtEveryBibitem{%
+  \clearfield{note}%
+  \clearfield{urlyear}%
+  \clearfield{urlmonth}%
+  \clearfield{urlday}%
+}
+\setlength{\bibitemsep}{6pt}
+\setlength{\bibhang}{1.25cm}
+\AtBeginEnvironment{bibliography}{\singlespacing\sloppy}
+
+% makro kode ringkas agar tidak meluber dari margin atau kolom tabel
+\newcommand{\code}[1]{{\small\texttt{#1}}}
+\newcommand{\tcode}[1]{{\scriptsize\texttt{#1}}}
+
+% babel menimpa nama judul saat \begin{document}, jadi harus lewat \addto\captionsindonesian
+\addto\captionsindonesian{%
+  \renewcommand{\contentsname}{DAFTAR ISI}%
+  \renewcommand{\listfigurename}{DAFTAR GAMBAR}%
+  \renewcommand{\listtablename}{DAFTAR TABEL}}
+\renewcommand{\thechapter}{\Roman{chapter}}
+\renewcommand{\tablename}{Tabel}
+\renewcommand{\figurename}{Gambar}
+\renewcommand{\thesection}{\arabic{chapter}.\arabic{section}}
+\renewcommand{\thesubsection}{\arabic{chapter}.\arabic{section}.\arabic{subsection}}
+\renewcommand{\thesubsubsection}{\arabic{chapter}.\arabic{section}.\arabic{subsection}.\arabic{subsubsection}}
+\renewcommand{\thetable}{\arabic{chapter}.\arabic{table}}
+\renewcommand{\thefigure}{\arabic{chapter}.\arabic{figure}}
+\renewcommand{\theequation}{\arabic{chapter}.\arabic{equation}}
+\setcounter{secnumdepth}{3}
+
+\titleformat{\chapter}[display]
+  {\centering\bfseries}
+  {BAB \thechapter}
+  {6pt}
+  {\MakeUppercase}
+\titlespacing*{\chapter}{0pt}{-50pt}{18pt}
+\titleformat{name=\chapter,numberless}[block]{\centering\bfseries}{}{0pt}{\MakeUppercase}
+\renewcommand{\cfttoctitlefont}{\hfill\bfseries}
+\renewcommand{\cftaftertoctitle}{\hfill}
+\renewcommand{\cftloftitlefont}{\hfill\bfseries}
+\renewcommand{\cftafterloftitle}{\hfill}
+\renewcommand{\cftlottitlefont}{\hfill\bfseries}
+\renewcommand{\cftafterlottitle}{\hfill}
+\setlength{\cftbeforetoctitleskip}{0pt}
+\setlength{\cftbeforeloftitleskip}{0pt}
+\setlength{\cftbeforelottitleskip}{0pt}
+\titleformat{\section}{\bfseries}{\thesection}{8pt}{}
+\titlespacing*{\section}{0pt}{10pt}{4pt}
+\titleformat{\subsection}{\bfseries}{\thesubsection}{8pt}{}
+\titleformat{\subsubsection}{\bfseries}{\thesubsubsection}{8pt}{}
+
+\onehalfspacing
+\setlength{\parindent}{1.25cm}
+
+\title{Laporan Proyek adv-shm-bridge-dotnet-cpp}
+\author{Dimas Pasha Akrilian}
+\date{2026}
+
+\begin{document}
+\pagenumbering{roman}
+\fancypagestyle{fancy}{\fancyhf{}\fancyhead[R]{\thepage}\renewcommand{\headrulewidth}{0pt}}
+\fancypagestyle{plain}{\fancyhf{}\fancyfoot[C]{\thepage}\renewcommand{\headrulewidth}{0pt}}
+
+% ===================== COVER =====================
+\begin{titlepage}
+\begin{center}
+\vspace*{0.5cm}
+\includegraphics[width=3.2cm]{unnes_logo.png}\\[1.2cm]
+
+{\bfseries\large IMPLEMENTASI DAN ANALISIS JEMBATAN KOMUNIKASI\\
+ANTARPROSES BERBASIS POSIX \textit{SHARED MEMORY RING BUFFER}\\
+ANTARA C++17 DAN .NET 10 PADA \textit{EDGE DEVICE}}\\[0.4cm]
+
+\vspace{1.0cm}
+{\bfseries Laporan Proyek}\\
+disusun sebagai dokumentasi perancangan, implementasi,\\
+dan evaluasi sistem komunikasi antarproses berlatensi rendah\\
+Program Studi Sarjana Statistika dan Sains Data
+
+\vspace{1.4cm}
+oleh
+
+\vspace{0.4cm}
+Dimas Pasha Akrilian\\
+2404220026
+
+\vspace{1.8cm}
+{\bfseries PROGRAM STUDI SARJANA STATISTIKA DAN SAINS DATA}\\
+{\bfseries FAKULTAS MATEMATIKA DAN ILMU PENGETAHUAN ALAM}\\
+{\bfseries UNIVERSITAS NEGERI SEMARANG}\\
+{\bfseries SEMARANG, 2026}
+\end{center}
+\end{titlepage}
+\setcounter{page}{2}
+\pagestyle{plain}
+
+% ===================== DAFTAR ISI =====================
+\clearpage
+\phantomsection\addcontentsline{toc}{chapter}{DAFTAR ISI}
+\tableofcontents
+\clearpage
+
+% ===================== DAFTAR GAMBAR & TABEL =====================
+\phantomsection\addcontentsline{toc}{chapter}{DAFTAR GAMBAR}
+\listoffigures
+
+\vspace{1.2cm}
+\begingroup
+\let\clearpage\relax
+\let\cleardoublepage\relax
+\phantomsection\addcontentsline{toc}{chapter}{DAFTAR TABEL}
+\listoftables
+\endgroup
+\clearpage
+
+\pagenumbering{arabic}
+\pagestyle{fancy}
+
+\input{bab/bab1}
+
+\input{bab/bab2}
+
+\input{bab/bab3}
+
+\input{bab/bab4}
+
+\clearpage
+\printbibliography[heading=bibintoc,title={DAFTAR PUSTAKA}]
+
+\end{document}

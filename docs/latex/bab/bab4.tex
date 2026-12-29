@@ -1,0 +1,34 @@
+% ===================== BAB IV =====================
+% Jangan menaruh tanda persen di tengah kalimat: sisa baris ikut hilang dari PDF.
+\chapter{HASIL EVALUASI DAN PENUTUP}
+
+\section{Evaluasi Latensi HTIL dan Ketahanan \textit{Crash}}
+
+Pengujian \textit{hardware-in-the-loop} (HTIL) dijalankan pada NVIDIA Jetson Nano 4GB B01 (ARM64) dengan \code{libshm\_bridge.so} kompilasi GCC 9.4.0 (\code{librt}, \code{libpthread}). Hasil \code{bench\_summary.txt} dan \code{sigkill\_summary.txt} ($N = 2.000$) dirangkum pada Tabel~\ref{tab:htil}.
+
+\begin{table}[H]
+\centering
+\caption{Ringkasan hasil pengujian HTIL pada NVIDIA Jetson Nano 4GB B01 ($N = 2.000$ sampel)}
+\label{tab:htil}
+\footnotesize
+\setlength{\tabcolsep}{3.5pt}
+\renewcommand{\arraystretch}{0.9}
+\begin{tabularx}{\textwidth}{@{}>{\raggedright\arraybackslash}p{4.0cm}>{\raggedright\arraybackslash}p{3.4cm}>{\raggedright\arraybackslash}X@{}}
+\toprule
+\textbf{Metrik Pengujian} & \textbf{Nilai Terukur} & \textbf{Interpretasi Teknis} \\
+\midrule
+Latensi Median ($P_{50}$) & 6,62~$\mu$s & Waktu tipikal jalur tulis--baca lintas proses \\
+Latensi Persentil ke-95 ($P_{95}$) & 6,88~$\mu$s & Selisih hanya 0,26~$\mu$s di atas median \\
+Latensi Persentil ke-99 ($P_{99}$) & 7,71~$\mu$s & \textit{Jitter} ekor $P_{99} - P_{50} = 1{,}09$~$\mu$s \\
+Pemulihan \texttt{SIGKILL} & \tcode{SIGKILL\_RECOVERY\_OK} & Bebas \textit{deadlock}; pembaca pulih aman \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+Tabel~\ref{tab:htil} menunjukkan performa stabil pada skala mikrodetik dengan \textit{jitter} ekor hanya 1,09~$\mu$s. Secara analitis terhadap siklus 30~\textit{frame} per detik (33.333~$\mu$s), latensi $P_{99}$ sebesar 7,71~$\mu$s hanya mengambil 0,023\% anggaran satu \textit{frame} sehingga tidak menghambat pemrosesan waktu nyata. Status \code{SIGKILL\_RECOVERY\_OK} membuktikan \textit{lock-free seqlock} bebas kebuntuan saat produsen berhenti paksa.
+
+Audit kode mencatat dua perbaikan minor berikutnya: draf \code{contracts/\allowbreak{}ShmProtocol.cs} di luar kompilasi masih tertinggal dari berkas aktif pada \code{ShmBridge.\allowbreak{}Interop} (kontrak \textit{xUnit} selaras dengan \code{shm\_protocol.h}), serta \code{stil/\allowbreak{}fuzz\_torn\_read.py} perlu perapian indentasi penutupan \textit{handle} dan salah ketik (\code{out\_buff}, \code{startwith}) agar 500 iterasi berjalan penuh.
+
+\section{Simpulan}
+
+Proyek \code{adv-shm-bridge-dotnet-cpp} (\code{v0.1.0-htil}) berhasil membangun jembatan IPC C++17--.NET 10 berbasis POSIX \textit{shared memory} yang ringkas (18.472~byte), aman dari \textit{torn read} lewat \textit{seqlock} \textit{release--acquire} ARMv8, tervalidasi CRC-32, dan bebas alokasi GC berulang di C\#. Uji HTIL di Jetson Nano B01 mencapai $P_{50} = 6{,}62$~$\mu$s, $P_{95} = 6{,}88$~$\mu$s, $P_{99} = 7{,}71$~$\mu$s, serta \code{SIGKILL\_RECOVERY\_OK}. Pengembangan lanjutan disarankan menyatukan kontrak biner, merapikan skrip STIL, dan menambah \textit{consumer cursor}.

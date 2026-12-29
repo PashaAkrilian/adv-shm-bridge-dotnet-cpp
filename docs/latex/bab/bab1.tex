@@ -1,0 +1,22 @@
+% ===================== BAB I =====================
+% Jangan menaruh tanda persen di tengah kalimat: sisa baris ikut hilang dari PDF.
+\chapter{PENDAHULUAN}
+
+\section{Latar Belakang}
+
+Sistem komputasi \textit{edge} modern kerap memadukan proses akuisisi atau inferensi \textit{native} C++ dengan lapisan kendali dan telemetri di atas \textit{runtime} terkelola .NET. Pada perangkat sumber daya terbatas seperti NVIDIA Jetson Nano B01 berarsitektur ARM64 \parencite{NVIDIAJetsonNano2020}, komunikasi antarproses (\textit{inter-process communication} atau IPC) via soket \textit{Transmission Control Protocol} (TCP) \textit{loopback} atau pipa menimbulkan penyalinan ganda di kernel dan perpindahan konteks yang memperbesar \textit{jitter}.
+
+Proyek \code{adv-shm-bridge-dotnet-cpp} (\code{v0.1.0-htil}) membangun jembatan IPC berbasis \textit{Portable Operating System Interface} (POSIX) \textit{shared memory} \parencite{IEEEPOSIX2018} berstruktur \textit{ring buffer} dengan sinkronisasi \textit{lock-free} bergaya \textit{seqlock}. Berbeda dari \textit{mutex} lintas proses yang rentan \textit{deadlock} saat penulis terkena \code{SIGKILL}, pendekatan ini memadukan \textit{Cyclic Redundancy Check} 32-bit (CRC-32) dan detak jantung proses agar konsumen .NET 10 membaca data terbaru secara deterministik serta pulih aman saat kegagalan terjadi.
+
+\section{Rumusan Masalah}
+
+Rumusan masalah yang diselesaikan dalam proyek ini mencakup tiga hal:
+\begin{enumerate}
+  \item Bagaimana merancang kontrak biner dan sinkronisasi \textit{ring buffer} \textit{lock-free} di atas POSIX \textit{shared memory} agar bebas \textit{torn read} pada arsitektur ARM64?
+  \item Bagaimana menghubungkan pustaka C++17 dengan .NET 10 secara aman terhadap kebocoran sumber daya, minim alokasi \textit{garbage collector} (GC), dan tervalidasi CRC-32?
+  \item Bagaimana profil latensi persentil ($P_{50}$, $P_{95}$, $P_{99}$) dan ketahanan pemulihan \code{SIGKILL} pada pengujian perangkat keras di Jetson Nano 4GB B01?
+\end{enumerate}
+
+\section{Tujuan dan Batasan Proyek}
+
+Proyek ini bertujuan membangun, memverifikasi, dan mengevaluasi jembatan \textit{shared memory} antara produsen C++17 (\code{libshm\_bridge.so}, \code{shm\_daemon}) dan konsumen .NET 10 (\code{ShmBridge.Interop}). Batasan mencakup: (i) pola satu produsen ke pembaca muatan terbaru (\textit{latest-slot}) berkapasitas 64 slot dan muatan maksimum 256~byte; (ii) pengujian \textit{hardware-in-the-loop} (HTIL) pada satu Jetson Nano 4GB B01 (GCC 9.4.0, 2.000 sampel); serta (iii) fokus pada kontrak biner, deteksi korupsi, latensi, dan pemulihan \code{SIGKILL} tanpa enkripsi maupun replikasi jaringan.
