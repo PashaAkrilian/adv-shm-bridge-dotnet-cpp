@@ -1,0 +1,8 @@
+build/
+bin/
+obj/
+artifacts/
+*.so
+*.o
+*.swp
+*~

@@ -1,0 +1,8 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/ShmBridge.Interop/ShmBridge.Interop.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/ShmBridge.Tests/ShmBridge.Tests.csproj" />
+  </Folder>
+</Solution>
