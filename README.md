@@ -1,4 +1,4 @@
-# adv-shm-bridge-dotnet-cpp
+# POSIX Seqlock Ring-Buffer Bridge for Native C++17 and Managed .NET 10
 
 ![C++17](https://img.shields.io/badge/C%2B%2B-17-00599C?logo=cplusplus&logoColor=white)
 ![.NET 10](https://img.shields.io/badge/.NET-10.0-512BD4?logo=dotnet&logoColor=white)
